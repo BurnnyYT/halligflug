@@ -1,0 +1,65 @@
+# Schickt neue Versionen aus der Liste NEWS in index.html als Nachricht in Discord.
+# Braucht das Secret DISCORD_NEWS (Webhook-Link des Kanals changelog).
+name: Neuigkeiten in Discord
+on:
+  push:
+    branches: [main]
+    paths: [index.html]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: neuigkeiten
+jobs:
+  melden:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Nachricht schicken
+        env:
+          HOOK: ${{ secrets.DISCORD_NEWS }}
+          VORHER: ${{ github.event.before }}
+          SEITE: https://burnnyyt.github.io/halligflug/
+        run: |
+          cat > "$RUNNER_TEMP/news.mjs" <<'JS'
+          import { readFileSync } from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+          import { runInNewContext } from 'node:vm';
+          const { HOOK, VORHER, SEITE } = process.env;
+          if (!HOOK) { console.log('::warning::Das Secret DISCORD_NEWS fehlt, es wurde nichts geschickt.'); process.exit(0); }
+          const liste = html => { const m = /const NEWS=(\[[\s\S]*?\]\]\]);/.exec(html); if (!m) throw new Error('NEWS nicht gefunden'); return runInNewContext(m[1], {}, { timeout: 1000 }); };
+          const jetzt = liste(readFileSync('index.html', 'utf8'));
+          let neu = [jetzt[0]];
+          if (VORHER && !/^0+$/.test(VORHER)) {
+            const alt = new Set(liste(execFileSync('git', ['show', VORHER + ':index.html'], { encoding: 'utf8', maxBuffer: 5e7 })).map(n => n[0]));
+            neu = jetzt.filter(n => !alt.has(n[0])).slice(0, 5).reverse();
+          }
+          if (!neu.length) { console.log('Keine neue Version, nichts zu melden.'); process.exit(0); }
+          const pause = ms => new Promise(r => setTimeout(r, ms));
+          // Erst melden, wenn die neue Version wirklich online ist
+          for (let i = 0; ; i++) {
+            const da = await fetch(SEITE + '?v=' + Date.now()).then(r => r.text()).then(t => liste(t)[0][0] === jetzt[0][0]).catch(() => false);
+            if (da) break;
+            if (i >= 40) throw new Error('Die neue Version ist noch nicht online.');
+            await pause(10000);
+          }
+          for (const [version, titel, punkte] of neu) {
+            const body = JSON.stringify({
+              username: 'Halligflug', avatar_url: SEITE + 'logo.png', allowed_mentions: { parse: [] },
+              embeds: [{
+                title: `Version ${version}: ${titel}`.slice(0, 256), url: SEITE, color: 0xcf3a2a,
+                description: punkte.map(p => '• ' + p).join('\n').slice(0, 3900) + `\n\n[Jetzt spielen](${SEITE})`,
+              }],
+            });
+            for (let i = 0; ; i++) {
+              const r = await fetch(HOOK.trim(), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+              if (r.ok) break;
+              if (r.status !== 429 || i >= 3) throw new Error('Discord meldet Fehler ' + r.status);
+              await pause(5000);
+            }
+            console.log('Gemeldet: Version ' + version);
+          }
+          JS
+          node "$RUNNER_TEMP/news.mjs"
