@@ -45,12 +45,27 @@ jobs:
             if (i >= 40) throw new Error('Die neue Version ist noch nicht online.');
             await pause(10000);
           }
-          for (const [version, titel, punkte] of neu) {
+          // Aufbau der Nachricht: Einleitung, Neu, Verbessert, Behoben. * = Wunsch, ! = Meldung aus der Community
+          const LINK = SEITE + '#neuigkeiten', zeichen = p => p[0] === '*' ? '⭐ ' + p.slice(1) : p[0] === '!' ? '📣 ' + p.slice(1) : '🔹 ' + p;
+          const text = (l, max) => {
+            if (Array.isArray(l)) l = { neu: l };
+            const teile = [['✨ Neu', l.neu], ['🔧 Verbessert', l.besser], ['🩹 Behoben', l.fix]].filter(t => t[1]?.length).map(([kopf, p]) =>
+              `**${kopf}**\n` + p.slice(0, max).map(zeichen).join('\n') + (p.length > max ? `\n… und ${p.length - max} weitere auf der Webseite` : ''));
+            return [l.text, ...teile, `[Alle Neuigkeiten](${LINK}) · [Jetzt spielen](${SEITE})`].filter(Boolean).join('\n\n');
+          };
+          const fuss = l => {
+            const z = (Array.isArray(l) ? l : [...l.neu || [], ...l.besser || [], ...l.fix || []]).map(p => p[0]);
+            const tag = new Date().toLocaleDateString('de-DE', { timeZone: 'Europe/Berlin', day: '2-digit', month: '2-digit', year: 'numeric' });
+            return [z.includes('*') && '⭐ = Wunsch', z.includes('!') && '📣 = Meldung aus der Community', 'Veröffentlicht am ' + tag].filter(Boolean).join(' · ');
+          };
+          for (const [version, titel, l] of neu) {
+            let max = 8;
+            while (max > 1 && text(l, max).length > 3900) max--;
             const body = JSON.stringify({
               username: 'Halligflug', avatar_url: SEITE + 'logo.png', allowed_mentions: { parse: [] },
               embeds: [{
-                title: `Version ${version}: ${titel}`.slice(0, 256), url: SEITE, color: 0xcf3a2a,
-                description: punkte.map(p => '• ' + p).join('\n').slice(0, 3900) + `\n\n[Jetzt spielen](${SEITE})`,
+                title: `Update ${version}: ${titel}`.slice(0, 256), url: LINK, color: 0xcf3a2a,
+                description: text(l, max).slice(0, 4096), footer: { text: fuss(l) },
               }],
             });
             for (let i = 0; ; i++) {
