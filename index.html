@@ -213,6 +213,7 @@ dialog{border-radius:18px;box-shadow:0 20px 60px #0b2a32aa}
 <dialog id="dlg"></dialog>
 
 <script>
+(()=>{
 {
 const $=i=>document.getElementById(i), W=116,H=86,N=W*H, ix=(x,y)=>y*W+x, inside=(x,y)=>x>=0&&y>=0&&x<W&&y<H;
 const eur=n=>Math.round(n).toLocaleString('de-DE')+' €', hm=t=>{t=((t%1440)+1440)%1440;return String(t/60|0).padStart(2,'0')+':'+String(t%60|0).padStart(2,'0')};
@@ -2267,10 +2268,13 @@ const con=id=>G.con.find(c=>c.id===+id);
 const copyO=o=>{ink=o.col||'';if(DEF[o.t].cat===4)cat=4;else cat=DEF[o.t].cat;tool=null;setTool(o.t);rot=o.r||0},moveO=o=>{if(o.b)return toast('Die Baustelle bleibt, wo sie ist.');if(o.df)return toast('Erst reparieren, dann verschieben.');const id=o.id;copyO(o);mv=id;toast('Tippe auf den neuen Platz')};
 const mCost=p=>Math.round(JET[p.sz][1]*.002*(100-p.cond)/10)*10+100, sellP=p=>Math.round(JET[p.sz][1]*.5*p.cond/100/100)*100, plan1=id=>G.own.find(p=>p.id===+id);
 // Testmodus: siebenmal auf das Logo tippen oder "hallig" tippen
-let dev=0,fps=60,logoN=0,logoT=0,typed='';const DV={};const DVH='6c1aafa448a7140665df991f3db3e31f08ea98eb70b497985e4b7607f6b11fb3';let dvK='';try{dvK=localStorage.getItem('halligflug-dev-ok')||'';dev=dvK===DVH?+localStorage.getItem('halligflug-dev')||0:0}catch{}
+let dev=0,fps=60,logoN=0,logoT=0,typed='';const DV={};const DVH='df27745cdf69f1877ea7acdcdb076b3db785282fde5812038a3ee5b2ac11f4e2';let dvOk=0;
 function devSet(v){dev=v;if(!v)for(const k in DV)DV[k]=0;try{v?localStorage.setItem('halligflug-dev',1):localStorage.removeItem('halligflug-dev')}catch{}$('devB').hidden=!v;$('nav').classList.toggle('dev',!!v);panel=v?'dev':panel==='dev'?null:panel;if(!v&&speed>5)setSpeed(1);toast(v?'DEV-Modus ist an':'DEV-Modus ist aus');dirtyUI=true}
-function devAsk(){if(dev||dvK===DVH)return devSet(dev?0:1);show(`<div class="mh"><h2>DEV-Modus</h2>${btn('close','×','x','aria-label="Schließen"')}</div><label for="dvC">Code</label><input type="password" id="dvC" autocomplete="off"><p id="bugS" role="status"></p><div class="row">${btn('devok','Einschalten','main')}</div>`);$('dvC').focus();$('dvC').onkeydown=e=>{if(e.key==='Enter')devOk()}}
-async function devOk(){const b=await crypto.subtle.digest('SHA-256',new TextEncoder().encode('halligflug:'+$('dvC').value.trim().toLowerCase())),h=[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');if(h!==DVH){$('bugS').textContent='Der Code stimmt nicht.';$('bugS').className='bad';return}dvK=h;try{localStorage.setItem('halligflug-dev-ok',h)}catch{}$('dlg').close();devSet(1)}
+function devAsk(){if(dev||dvOk)return devSet(dev?0:1);show(`<div class="mh"><h2>DEV-Modus</h2>${btn('close','×','x','aria-label="Schließen"')}</div><label for="dvC">Code</label><input type="password" id="dvC" autocomplete="off"><p id="bugS" role="status"></p><div class="row">${btn('devok','Einschalten','main')}</div>`);$('dvC').focus();$('dvC').onkeydown=e=>{if(e.key==='Enter')devOk()}}
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(''),dvTest=async k=>hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(k)))===DVH;
+async function devOk(){const c=$('dvC').value.trim().toLowerCase(),m=$('bugS'),b=$('dlg').querySelector('[data-act="devok"]');if(!c||b.disabled)return;b.disabled=true;m.className='';m.textContent='Wird geprüft …';const e=new TextEncoder(),q=await crypto.subtle.importKey('raw',e.encode(c),'PBKDF2',false,['deriveBits']),k=hex(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:e.encode('halligflug-dev'),iterations:600000},q,256)),ok=await dvTest(k);b.disabled=false;if(!ok){m.textContent='Der Code stimmt nicht.';m.className='bad';return}dvOk=1;try{localStorage.setItem('halligflug-dev-ok',k)}catch{}$('dlg').close();devSet(1)}
+// Gemerkten Schlüssel beim Start prüfen. Ein Eintrag ohne gültigen Schlüssel zählt nicht
+(async()=>{let k='',an=0;try{k=localStorage.getItem('halligflug-dev-ok')||'';an=+localStorage.getItem('halligflug-dev')||0}catch{}if(!k)return;if(!await dvTest(k))return void localStorage.removeItem('halligflug-dev-ok');dvOk=1;if(an){dev=1;$('devB').hidden=false;$('nav').classList.add('dev');dirtyUI=true}})().catch(()=>{});
 function devStep(){if(!dev)return;if(DV.money&&G.money<9999999)G.money=9999999;if(DV.inst&&G.objs.some(o=>o.b)){for(const o of G.objs)delete o.b,delete o.bt;rebuild()}if(DV.calm){G.inc=null;G.nextInc=G.t+2000;G.wx='klar';G.fc=[];G.wxEnd=G.t+2000}if(DV.mood)for(const p of G.pax)p.m=100}
 PANELS.dev=()=>{const c=(t,l)=>`<h3>${t}</h3><div class="chips">${l.map(([a,n])=>btn('dv:'+a,n,DV[a]?'on':'')).join('')}</div>`;return`<h2>DEV-Modus</h2><p>Nur zum Testen. ${Math.round(fps/5)*5} Bilder pro Sekunde, ${G.pax.length} Gäste, ${G.objs.length} Bauteile, ${wallL.length} Wandstücke.</p>${c('Dauerhaft',[['money','Unendlich Geld'],['inst','Sofort bauen'],['calm','Keine Störungen'],['mood','Alle glücklich']])}${c('Geld und Fortschritt',[['m1','+10.000 €'],['m2','+1 Mio. €'],['rep','Ruf 100'],['lv','Nächste Stufe'],['res','Alles erforschen'],['goal','Ziel abschließen'],['star','+10 Sterne'],['maps','Alle Karten frei']])}${c('Zeit',[['x20','Tempo 20×'],['x50','Tempo 50×'],['h1','1 Stunde vor'],['h6','6 Stunden vor'],['h24','1 Tag vor']])}${c('Betrieb',[['staff','+5 Personal je Beruf'],['cars','+2 je Fahrzeug'],['visit','20 Besucher'],['clean','Alles sauber'],['fixrw','Bahnen reparieren'],['ru','5 Rüpel'],['smu','5 Verdächtige'],['flu','Flüchtling']])}${c('Wetter',[['jz','Nächste Jahreszeit'],['wx1','Klar'],['wx2','Windig'],['wx3','Nebel'],['wx4','Sturm']])}${c('Zwischenfall auslösen',[...Object.entries(INC).map(([k,d])=>['i_'+k,d[0]]),['iend','Beenden'],['pan','Panne']])}${c('Perfekter Testflughafen',[['port','Neu aufbauen'],['portl','Weiterspielen'],['portb','Zurück zu meinem Spiel'],['portm','Zu meinem Spiel machen']])}${c('Teststand',[['save','Stand merken'],['load','Stand laden']])}<h3>Fehlermeldungen</h3><div class="chips">${btn('hook','Discord-Webhook',hook()?'on':'')}</div><div class="chips">${btn('dv:off','DEV-Modus ausschalten')}</div>`};
 // Fertiger Flughafen zum Testen: alles gebaut, erforscht, geschult und ausgelastet
@@ -2456,6 +2460,8 @@ const hot=window.claude?.hot;hot?.snapshot?.(()=>G);if(hot?.ready)hot.ready(star
 }
 // Der Link aus Discord öffnet gleich die Neuigkeiten
 if(location.hash==='#neuigkeiten')newsDlg();
+
+})();
 </script>
 </body>
 </html>
