@@ -62,7 +62,9 @@ jobs:
             let max = 8;
             while (max > 1 && text(l, max).length > 3900) max--;
             const body = JSON.stringify({
-              username: 'Halligflug', avatar_url: SEITE + 'logo.png', allowed_mentions: { parse: [] },
+              username: 'Halligflug', avatar_url: SEITE + 'logo.png',
+              // Ping an alle, auch bei mehreren Versionen auf einmal nur einmal
+              ...(version === neu[0][0] ? { content: '@everyone', allowed_mentions: { parse: ['everyone'] } } : { allowed_mentions: { parse: [] } }),
               embeds: [{
                 title: `Update ${version}: ${titel}`.slice(0, 256), url: LINK, color: 0xcf3a2a,
                 description: text(l, max).slice(0, 4096), footer: { text: fuss(l) },
